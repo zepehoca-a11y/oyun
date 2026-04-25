@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Çevreci Tekin: Seviyeli Macera</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; background-color: #fdfdfd; padding: 20px; }
+        .header { text-align: center; margin-bottom: 15px; }
+        #level-badge { background: #2e7d32; color: white; padding: 5px 15px; border-radius: 20px; font-weight: bold; }
+        #game-container { 
+            position: relative; width: 400px; height: 320px; 
+            border: 6px solid #4caf50; background: #fff; 
+            display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); 
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden;
+        }
+        .cell { border: 0.5px solid #f0f0f0; display: flex; justify-content: center; align-items: center; font-size: 28px; }
+        #tekin { font-size: 40px; transition: all 0.25s ease-out; position: absolute; z-index: 10; }
+        #controls { margin-top: 20px; background: #fff; padding: 20px; border-radius: 12px; width: 420px; text-align: center; border: 1px solid #ddd; }
+        input { padding: 12px; width: 200px; border: 2px solid #eee; border-radius: 8px; font-size: 16px; outline: none; }
+        input:focus { border-color: #4caf50; }
+        button { padding: 10px 18px; cursor: pointer; background: #4caf50; color: white; border: none; border-radius: 8px; font-weight: bold; margin: 4px; transition: 0.2s; }
+        button:hover { transform: scale(1.05); }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .btn-orange { background: #ff9800; }
+        .btn-blue { background: #2196f3; }
+        #status { margin-top: 15px; font-weight: bold; color: #333; min-height: 24px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>🌍 Çevreci Tekin</h2>
+        <span id="level-badge">Seviye: 1</span>
+    </div>
+    
+    <div id="game-container"></div>
+
+    <div id="controls">
+        <input type="text" id="commandInput" placeholder="Komut (kuzey, al, at...)" onkeypress="handleKeyPress(event)">
+        <br><br>
+        <button onclick="processCommand()">Komutu Çalıştır</button>
+        <button id="nextBtn" class="btn-blue" onclick="nextLevel()" disabled>Sonraki Seviye ➔</button>
+        <button class="btn-orange" onclick="resetToStart()">Baştan Başla</button>
+        <div id="status">Oyuna başlamak için 'başla' yazın!</div>
+        <div id="inventory" style="margin-top:10px; color:#666;">Çanta: Boş</div>
+    </div>
+
+    <script>
+        const grid = document.getElementById('game-container');
+        const status = document.getElementById('status');
+        const levelBadge = document.getElementById('level-badge');
+        const nextBtn = document.getElementById('nextBtn');
+        
+        let currentLevel = 1;
+        let tekinPos, inventory, gameActive, wastes, obstacles, binPos;
+
+        function getRandomCoords(count) {
+            let coords = [];
+            while(coords.length < count) {
+                let r = Math.floor(Math.random() * 4);
+                let c = Math.floor(Math.random() * 5);
+                let pos = `${r},${c}`;
+                if(!coords.includes(pos)) coords.push(pos);
+            }
+            return coords;
+        }
+
+        function initLevel() {
+            // Seviye arttıkça engel sayısı artar: 1. seviyede 1 engel, 5. seviyede 5 engel gibi.
+            const obstacleCount = currentLevel; 
+            const totalNeeded = 4 + obstacleCount; // 1 Tekin, 2 Atık, 1 Kova + Engeller
+            
+            const allPositions = getRandomCoords(totalNeeded);
+            
+            // Tekin
+            let tCoord = allPositions[0].split(',').map(Number);
+            tekinPos = { y: tCoord[0], x: tCoord[1] };
+            
+            // Atıklar
+            wastes = { [allPositions[1]]: "🧴", [allPositions[2]]: "🥤" };
+            
+            // Çöp Kovası
+            binPos = allPositions[3];
+            
+            // Engeller (Kalan pozisyonlar)
+            obstacles = allPositions.slice(4);
+            
+            inventory = [];
+            gameActive = false;
+            nextBtn.disabled = true;
+            levelBadge.innerText = `Seviye: ${currentLevel}`;
+            status.innerText = `Seviye ${currentLevel} Hazır! 'başla' yazın.`;
+            document.getElementById('inventory').innerText = "Çanta: Boş";
+            
+            drawGrid();
+        }
+
+        function drawGrid() {
+            grid.innerHTML = '<div id="tekin">👦</div>';
+            for (let y = 0; y < 4; y++) {
+                for (let x = 0; x < 5; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    const pos = `${y},${x}`;
+                    if (pos === binPos) cell.innerHTML = "🗑️";
+                    else if (obstacles.includes(pos)) cell.innerHTML = "🪨";
+                    else if (wastes[pos]) cell.innerHTML = `<span>${wastes[pos]}</span>`;
+                    grid.appendChild(cell);
+                }
+            }
+            updateTekinVisual();
+        }
+
+        function updateTekinVisual() {
+            const tekin = document.getElementById('tekin');
+            tekin.style.left = (tekinPos.x * 80 + 20) + "px";
+            tekin.style.top = (tekinPos.y * 80 + 10) + "px";
+        }
+
+        function handleKeyPress(e) { if (e.key === 'Enter') processCommand(); }
+
+        function processCommand() {
+            const input = document.getElementById('commandInput');
+            const cmd = input.value.toLowerCase().trim();
+            input.value = "";
+
+            if (cmd === "başla") { gameActive = true; status.innerText = "Görevin başladı!"; return; }
+            if (!gameActive) { status.innerText = "Lütfen önce 'başla' yazın!"; return; }
+
+            let nX = tekinPos.x, nY = tekinPos.y;
+
+            if (cmd === "kuzey") nY--;
+            else if (cmd === "güney") nY++;
+            else if (cmd === "doğu") nX++;
+            else if (cmd === "batı") nX--;
+            else if (cmd === "al") {
+                let p = `${tekinPos.y},${tekinPos.x}`;
+                if (wastes[p]) { inventory.push(wastes[p]); delete wastes[p]; status.innerText = "Atık toplandı!"; drawGrid(); }
+                else { status.innerText = "Burada atık yok."; }
+            }
+            else if (cmd === "at") {
+                if (`${tekinPos.y},${tekinPos.x}` === binPos) {
+                    if (inventory.length > 0) { status.innerText = "Tüm çöpler kovada! ♻️"; inventory = []; }
+                    else { status.innerText = "Çantan boş."; }
+                } else { status.innerText = "Çöp kovasına git!"; }
+            }
+            else if (cmd === "bitir") {
+                if (Object.keys(wastes).length === 0 && inventory.length === 0) {
+                    status.innerText = "🎉 TEBRİKLER! Seviye Tamamlandı.";
+                    nextBtn.disabled = false;
+                    gameActive = false;
+                } else { status.innerText = "Hala temizlenecek yerler var!"; }
+            }
+
+            if (nX >= 0 && nX < 5 && nY >= 0 && nY < 4) {
+                if (obstacles.includes(`${nY},${nX}`)) { status.innerText = "🪨 Engele çarptın!"; }
+                else { tekinPos.x = nX; tekinPos.y = nY; updateTekinVisual(); }
+            }
+            document.getElementById('inventory').innerText = "Çanta: " + (inventory.length > 0 ? inventory.join(" ") : "Boş");
+        }
+
+        function nextLevel() { currentLevel++; initLevel(); }
+        function resetToStart() { currentLevel = 1; initLevel(); }
+
+        initLevel();
+    </script>
+</body>
+</html>
